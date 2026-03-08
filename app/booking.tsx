@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
-import { SAMPLE_TRAINS, CLASS_NAMES, GST_RATE, PLATFORM_FEE } from "@/constants/trainData";
+import { GST_RATE, PLATFORM_FEE } from "@/constants/trainData";
 import { useAuth } from "@/context/AuthContext";
 import { useData, Passenger } from "@/context/DataContext";
 import * as Haptics from "expo-haptics";
@@ -29,12 +29,12 @@ const GENDER_OPTIONS: { label: string; value: Gender }[] = [
 
 export default function BookingScreen() {
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ trainId: string; classCode: string; date: string }>();
+  const params = useLocalSearchParams<{ trainData?: string; trainId?: string; classCode: string; date: string }>();
   const { user } = useAuth();
   const { bookTicket } = useData();
 
-  const train = SAMPLE_TRAINS.find((t) => t.id === params.trainId);
-  const selectedClass = train?.classes.find((c) => c.code === params.classCode);
+  const train = params.trainData ? JSON.parse(params.trainData) : null;
+  const selectedClass = train?.classes.find((c: any) => c.code === params.classCode);
 
   const [passengers, setPassengers] = useState<Passenger[]>([
     { name: user?.name || "", age: "", gender: "M" },
