@@ -357,7 +357,7 @@ export default function EmergencyScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={["#B94A00", Colors.accent]}
+        colors={["#BF360C", "#E64A19", "#FF7043"]}
         style={[styles.header, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 16) }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}

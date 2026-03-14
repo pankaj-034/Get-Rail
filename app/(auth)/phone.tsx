@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,8 +7,8 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   ActivityIndicator,
+  Animated,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +23,41 @@ export default function PhoneScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const inputRef = useRef<TextInput>(null);
+
+  // Animation values
+  const trainAnim = useRef(new Animated.Value(-80)).current;
+  const logoScale = useRef(new Animated.Value(0.6)).current;
+  const logoOpacity = useRef(new Animated.Value(0)).current;
+  const cardSlide = useRef(new Animated.Value(80)).current;
+  const cardOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // Train runs across then logo pops in
+    Animated.sequence([
+      Animated.timing(trainAnim, {
+        toValue: 500,
+        duration: 1800,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      // After train passes, reset and loop
+      trainAnim.setValue(-80);
+      Animated.loop(
+        Animated.timing(trainAnim, {
+          toValue: 500,
+          duration: 3500,
+          useNativeDriver: true,
+        })
+      ).start();
+    });
+
+    Animated.parallel([
+      Animated.spring(logoScale, { toValue: 1, tension: 50, friction: 7, useNativeDriver: true }),
+      Animated.timing(logoOpacity, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.timing(cardSlide, { toValue: 0, duration: 600, delay: 300, useNativeDriver: true }),
+      Animated.timing(cardOpacity, { toValue: 1, duration: 600, delay: 300, useNativeDriver: true }),
+    ]).start();
+  }, []);
 
   const isValid = phone.length === 10 && /^\d{10}$/.test(phone);
 
@@ -46,27 +81,59 @@ export default function PhoneScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <LinearGradient
-        colors={[Colors.primaryDark, Colors.primary, Colors.primaryLight]}
+        colors={["#0D47A1", "#1565C0", "#42A5F5"]}
         style={[styles.gradient, { paddingTop: insets.top + 20 }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       >
-        <View style={styles.logoSection}>
-          <View style={styles.logoWrapper}>
-            <Ionicons name="train" size={40} color="#FFF" />
-          </View>
-          <Text style={styles.appName}>SmartRail</Text>
-          <Text style={styles.tagline}>Your journey, simplified</Text>
+        {/* Animated Train Track */}
+        <View style={styles.trackRow}>
+          <View style={styles.trackLine} />
+          <Animated.View style={[styles.trainIcon, { transform: [{ translateX: trainAnim }] }]}>
+            <Ionicons name="train" size={28} color="rgba(255,255,255,0.6)" />
+          </Animated.View>
+          <View style={styles.trackTie} />
+          <View style={styles.trackTie} />
+          <View style={styles.trackTie} />
+          <View style={styles.trackTie} />
+          <View style={styles.trackTie} />
+          <View style={styles.trackTie} />
+          <View style={styles.trackTie} />
+          <View style={styles.trackTie} />
         </View>
 
-        <View style={[styles.card, { paddingBottom: Math.max(insets.bottom + 24, 40) }]}>
-          <Text style={styles.cardTitle}>Welcome back</Text>
-          <Text style={styles.cardSubtitle}>
-            Enter your mobile number to continue
-          </Text>
+        {/* Logo Section */}
+        <Animated.View
+          style={[
+            styles.logoSection,
+            { transform: [{ scale: logoScale }], opacity: logoOpacity },
+          ]}
+        >
+          <View style={styles.logoWrapper}>
+            <Ionicons name="train" size={44} color="#FFF" />
+          </View>
+          <Text style={styles.appName}>GetRail</Text>
+          <Text style={styles.tagline}>Your journey, simplified</Text>
+        </Animated.View>
 
-          <View style={styles.inputContainer}>
+        {/* Bottom Card */}
+        <Animated.View
+          style={[
+            styles.card,
+            { paddingBottom: Math.max(insets.bottom + 24, 40) },
+            { transform: [{ translateY: cardSlide }], opacity: cardOpacity },
+          ]}
+        >
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Welcome back</Text>
+            <Text style={styles.cardSubtitle}>
+              Enter your mobile number to continue
+            </Text>
+          </View>
+
+          <View style={[styles.inputContainer, error ? styles.inputError : null]}>
             <View style={styles.countryCode}>
+              <Text style={styles.flagEmoji}>🇮🇳</Text>
               <Text style={styles.countryCodeText}>+91</Text>
             </View>
             <TextInput
@@ -83,6 +150,9 @@ export default function PhoneScreen() {
               }}
               autoFocus
             />
+            {phone.length === 10 && (
+              <Ionicons name="checkmark-circle" size={22} color={Colors.success} style={{ marginRight: 12 }} />
+            )}
           </View>
 
           {error ? (
@@ -118,7 +188,7 @@ export default function PhoneScreen() {
           <Text style={styles.terms}>
             By continuing, you agree to our Terms of Service and Privacy Policy
           </Text>
-        </View>
+        </Animated.View>
       </LinearGradient>
     </KeyboardAvoidingView>
   );
@@ -128,24 +198,56 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
     justifyContent: "flex-end",
+    overflow: "hidden",
+  },
+  trackRow: {
+    position: "absolute",
+    top: "38%",
+    left: 0,
+    right: 0,
+    height: 30,
+    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  trackLine: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: "rgba(255,255,255,0.15)",
+  },
+  trainIcon: {
+    position: "absolute",
+    zIndex: 2,
+  },
+  trackTie: {
+    width: 2,
+    height: 14,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    marginHorizontal: 20,
   },
   logoSection: {
     alignItems: "center",
-    paddingBottom: 40,
-    gap: 8,
+    paddingBottom: 44,
+    gap: 10,
   },
   logoWrapper: {
-    width: 80,
-    height: 80,
-    borderRadius: 24,
-    backgroundColor: "rgba(255,255,255,0.15)",
+    width: 90,
+    height: 90,
+    borderRadius: 28,
+    backgroundColor: "rgba(255,255,255,0.18)",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.35)",
+    shadowColor: "#FFF",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
   },
   appName: {
-    fontSize: 32,
+    fontSize: 36,
     fontFamily: "Inter_700Bold",
     color: "#FFF",
     letterSpacing: -0.5,
@@ -153,42 +255,55 @@ const styles = StyleSheet.create({
   tagline: {
     fontSize: 15,
     fontFamily: "Inter_400Regular",
-    color: "rgba(255,255,255,0.7)",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.3,
   },
   card: {
     backgroundColor: "#FFF",
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderTopLeftRadius: 36,
+    borderTopRightRadius: 36,
     padding: 28,
-    gap: 12,
+    gap: 14,
+    shadowColor: "rgba(13,71,161,0.35)",
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 1,
+    shadowRadius: 20,
   },
+  cardHeader: { gap: 4 },
   cardTitle: {
-    fontSize: 24,
+    fontSize: 26,
     fontFamily: "Inter_700Bold",
     color: Colors.text,
-    marginBottom: 2,
   },
   cardSubtitle: {
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     color: Colors.textSecondary,
-    marginBottom: 8,
   },
   inputContainer: {
     flexDirection: "row",
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: Colors.border,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: "hidden",
-    backgroundColor: Colors.surfaceAlt,
+    backgroundColor: Colors.background,
+    alignItems: "center",
+  },
+  inputError: {
+    borderColor: Colors.error,
   },
   countryCode: {
-    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
     paddingVertical: 16,
-    borderRightWidth: 1.5,
+    borderRightWidth: 2,
     borderRightColor: Colors.border,
-    justifyContent: "center",
-    backgroundColor: Colors.background,
+    backgroundColor: "#EBF5FF",
+  },
+  flagEmoji: {
+    fontSize: 18,
   },
   countryCodeText: {
     fontSize: 16,
@@ -199,15 +314,16 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 16,
     paddingVertical: 16,
-    fontSize: 18,
+    fontSize: 20,
     fontFamily: "Inter_600SemiBold",
     color: Colors.text,
-    letterSpacing: 1,
+    letterSpacing: 2,
   },
   errorRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
+    marginTop: -4,
   },
   errorText: {
     fontSize: 13,
@@ -218,22 +334,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     color: Colors.textMuted,
+    lineHeight: 18,
   },
   sendBtn: {
     backgroundColor: Colors.primary,
-    borderRadius: 14,
-    paddingVertical: 16,
+    borderRadius: 16,
+    paddingVertical: 17,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    marginTop: 8,
+    marginTop: 4,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 6,
   },
   sendBtnDisabled: {
     backgroundColor: Colors.border,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   sendBtnText: {
-    fontSize: 16,
+    fontSize: 17,
     fontFamily: "Inter_600SemiBold",
     color: "#FFF",
   },

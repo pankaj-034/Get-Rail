@@ -85,7 +85,28 @@ export default function TicketDetailScreen() {
       return;
     }
     setListLoading(true);
-    await listForExchange(ticket.id, price);
+    await listForExchange({
+      ticketId: ticket.id,
+      pnr: ticket.pnr,
+      sellerId: user?.id || "",
+      sellerName: user?.name || "User",
+      sellerPhone: user?.phone || "Phone",
+      trainNumber: ticket.trainNumber,
+      trainName: ticket.trainName,
+      from: ticket.from,
+      fromCode: ticket.fromCode,
+      to: ticket.to,
+      toCode: ticket.toCode,
+      date: ticket.date,
+      departure: ticket.departure,
+      arrival: ticket.arrival,
+      classCode: ticket.classCode,
+      className: ticket.className,
+      seatNumber: ticket.seatNumber,
+      originalPrice: ticket.totalPrice,
+      sellerPrice: price,
+      passengerName: ticket.passengerName,
+    });
     setListLoading(false);
     setShowExchangeModal(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -99,7 +120,7 @@ export default function TicketDetailScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={[Colors.primaryDark, Colors.primary]}
+        colors={["#0D47A1", "#1565C0", "#42A5F5"]}
         style={[styles.header, { paddingTop: insets.top + 16 }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -362,11 +383,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 20,
     overflow: "hidden",
-    shadowColor: Colors.cardShadow,
+    shadowColor: "rgba(21,101,192,0.18)",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 1,
     shadowRadius: 16,
     elevation: 4,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
   },
   pnrSection: {
     flexDirection: "row",

@@ -20,7 +20,7 @@ export default function ExchangeDetailScreen() {
   const insets = useSafeAreaInsets();
   const { listingId } = useLocalSearchParams<{ listingId: string }>();
   const { user } = useAuth();
-  const { exchangeListings, completeExchange, cancelExchangeListing, requestExchange } = useData();
+  const { exchangeListings, approveExchange, cancelExchangeListing, requestExchange } = useData();
 
   const listing = exchangeListings.find((l) => l.id === listingId);
 
@@ -48,7 +48,7 @@ export default function ExchangeDetailScreen() {
         {
           text: "Approve",
           onPress: async () => {
-            await completeExchange(listing.id);
+            await approveExchange(listing.id);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             Alert.alert(
               "Exchange Complete!",
@@ -115,7 +115,7 @@ export default function ExchangeDetailScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={["#B94A00", Colors.accent]}
+        colors={["#0D47A1", "#1565C0", "#42A5F5"]}
         style={[styles.header, { paddingTop: insets.top + 16 }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}

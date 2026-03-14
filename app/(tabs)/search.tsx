@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Modal,
   FlatList,
   Platform,
+  Animated,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +17,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
 import { STATIONS } from "@/constants/trainData";
+import { useData } from "@/context/DataContext";
 import * as Haptics from "expo-haptics";
 
 const CLASSES = [
@@ -45,6 +47,10 @@ export default function SearchScreen() {
   const [selectedClass, setSelectedClass] = useState("ALL");
   const [stationModal, setStationModal] = useState<"from" | "to" | null>(null);
   const [stationSearch, setStationSearch] = useState("");
+  const { addRecentSearch } = useData();
+
+  // Swap animation
+  const swapRotate = useRef(new Animated.Value(0)).current;
 
   const filteredStations = STATIONS.filter(
     (s) =>
@@ -55,6 +61,10 @@ export default function SearchScreen() {
 
   const swapStations = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Animated.sequence([
+      Animated.timing(swapRotate, { toValue: 1, duration: 300, useNativeDriver: true }),
+      Animated.timing(swapRotate, { toValue: 0, duration: 0, useNativeDriver: true }),
+    ]).start();
     const temp = from;
     setFrom(to);
     setTo(temp);
@@ -63,6 +73,15 @@ export default function SearchScreen() {
   const handleSearch = () => {
     if (!from || !to) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    
+    addRecentSearch({
+      from: from.name,
+      fromCode: from.code,
+      to: to.name,
+      toCode: to.code,
+      timestamp: Date.now()
+    });
+
     router.push({
       pathname: "/train-results",
       params: {
@@ -85,16 +104,25 @@ export default function SearchScreen() {
     };
   });
 
+  const swapRotateDeg = swapRotate.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] });
+
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={[Colors.primaryDark, Colors.primary]}
+        colors={["#0D47A1", "#1565C0", "#42A5F5"]}
         style={[styles.header, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 16) }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       >
-        <Text style={styles.headerTitle}>Find Trains</Text>
-        <Text style={styles.headerSubtitle}>Search across all routes</Text>
+        <View style={styles.headerContent}>
+          <View>
+            <Text style={styles.headerTitle}>Find Trains</Text>
+            <Text style={styles.headerSubtitle}>Search across all routes</Text>
+          </View>
+          <View style={styles.headerIcon}>
+            <Ionicons name="search" size={22} color="rgba(255,255,255,0.8)" />
+          </View>
+        </View>
       </LinearGradient>
 
       <ScrollView
@@ -104,14 +132,15 @@ export default function SearchScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.card}>
+          {/* Station Row */}
           <View style={styles.stationRow}>
             <Pressable
               style={styles.stationInput}
               onPress={() => { setStationSearch(""); setStationModal("from"); }}
             >
-              <View style={styles.stationDot} />
+              <View style={styles.stationDotFrom} />
               <View style={styles.stationInfo}>
-                <Text style={styles.stationLabel}>From</Text>
+                <Text style={styles.stationLabel}>FROM</Text>
                 {from ? (
                   <>
                     <Text style={styles.stationCode}>{from.code}</Text>
@@ -124,16 +153,18 @@ export default function SearchScreen() {
             </Pressable>
 
             <Pressable style={styles.swapBtn} onPress={swapStations}>
-              <Ionicons name="swap-vertical" size={20} color={Colors.primary} />
+              <Animated.View style={{ transform: [{ rotate: swapRotateDeg }] }}>
+                <Ionicons name="swap-vertical" size={20} color={Colors.primary} />
+              </Animated.View>
             </Pressable>
 
             <Pressable
               style={[styles.stationInput, styles.stationInputRight]}
               onPress={() => { setStationSearch(""); setStationModal("to"); }}
             >
-              <View style={[styles.stationDot, styles.stationDotEnd]} />
+              <View style={styles.stationDotTo} />
               <View style={styles.stationInfo}>
-                <Text style={styles.stationLabel}>To</Text>
+                <Text style={styles.stationLabel}>TO</Text>
                 {to ? (
                   <>
                     <Text style={styles.stationCode}>{to.code}</Text>
@@ -146,27 +177,34 @@ export default function SearchScreen() {
             </Pressable>
           </View>
 
+          {/* Journey Line Indicator */}
+          <View style={styles.journeyLine}>
+            <View style={styles.journeyDotFrom} />
+            <View style={styles.journeyTrack} />
+            <Ionicons name="train" size={14} color={Colors.primary} />
+            <View style={styles.journeyTrack} />
+            <View style={styles.journeyDotTo} />
+          </View>
+
           <View style={styles.divider} />
 
+          {/* Date */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Date of Journey</Text>
+            <View style={styles.fieldLabelRow}>
+              <Ionicons name="calendar-outline" size={14} color={Colors.primary} />
+              <Text style={styles.fieldLabel}>Date of Journey</Text>
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateScroll}>
               {dateOptions.map((opt) => (
                 <Pressable
                   key={opt.value}
-                  style={[
-                    styles.dateChip,
-                    date === opt.value && styles.dateChipActive,
-                  ]}
+                  style={[styles.dateChip, date === opt.value && styles.dateChipActive]}
                   onPress={() => {
                     setDate(opt.value);
                     Haptics.selectionAsync();
                   }}
                 >
-                  <Text style={[
-                    styles.dateChipText,
-                    date === opt.value && styles.dateChipTextActive,
-                  ]}>
+                  <Text style={[styles.dateChipText, date === opt.value && styles.dateChipTextActive]}>
                     {opt.label}
                   </Text>
                 </Pressable>
@@ -176,25 +214,23 @@ export default function SearchScreen() {
 
           <View style={styles.divider} />
 
+          {/* Class */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Class</Text>
+            <View style={styles.fieldLabelRow}>
+              <Ionicons name="bookmark-outline" size={14} color={Colors.primary} />
+              <Text style={styles.fieldLabel}>Travel Class</Text>
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.classScroll}>
               {CLASSES.map((cls) => (
                 <Pressable
                   key={cls.code}
-                  style={[
-                    styles.classChip,
-                    selectedClass === cls.code && styles.classChipActive,
-                  ]}
+                  style={[styles.classChip, selectedClass === cls.code && styles.classChipActive]}
                   onPress={() => {
                     setSelectedClass(cls.code);
                     Haptics.selectionAsync();
                   }}
                 >
-                  <Text style={[
-                    styles.classChipText,
-                    selectedClass === cls.code && styles.classChipTextActive,
-                  ]}>
+                  <Text style={[styles.classChipText, selectedClass === cls.code && styles.classChipTextActive]}>
                     {cls.code === "ALL" ? "All Classes" : cls.code}
                   </Text>
                 </Pressable>
@@ -219,6 +255,7 @@ export default function SearchScreen() {
         <View style={{ height: Platform.OS === "web" ? 100 : 120 }} />
       </ScrollView>
 
+      {/* Station Modal */}
       <Modal
         visible={stationModal !== null}
         animationType="slide"
@@ -227,15 +264,18 @@ export default function SearchScreen() {
       >
         <View style={[styles.modalContainer, { paddingTop: insets.top + 16 }]}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
-              {stationModal === "from" ? "Select Departure" : "Select Arrival"}
-            </Text>
-            <Pressable onPress={() => setStationModal(null)}>
-              <Ionicons name="close" size={24} color={Colors.text} />
+            <View>
+              <Text style={styles.modalTitle}>
+                {stationModal === "from" ? "Select Departure" : "Select Arrival"}
+              </Text>
+              <Text style={styles.modalSubtitle}>Search by name, code or city</Text>
+            </View>
+            <Pressable style={styles.modalCloseBtn} onPress={() => setStationModal(null)}>
+              <Ionicons name="close" size={20} color={Colors.text} />
             </Pressable>
           </View>
           <View style={styles.searchInput}>
-            <Ionicons name="search" size={18} color={Colors.textSecondary} />
+            <Ionicons name="search" size={18} color={Colors.primary} />
             <TextInput
               style={styles.searchField}
               placeholder="Search station or city..."
@@ -262,10 +302,11 @@ export default function SearchScreen() {
                 <View style={styles.stationListCode}>
                   <Text style={styles.stationListCodeText}>{item.code}</Text>
                 </View>
-                <View>
+                <View style={{ flex: 1 }}>
                   <Text style={styles.stationListName}>{item.name}</Text>
                   <Text style={styles.stationListCity}>{item.city}</Text>
                 </View>
+                <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
               </Pressable>
             )}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -278,110 +319,105 @@ export default function SearchScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-    gap: 4,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontFamily: "Inter_700Bold",
-    color: "#FFF",
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    color: "rgba(255,255,255,0.7)",
+  header: { paddingHorizontal: 20, paddingBottom: 28 },
+  headerContent: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
+  headerTitle: { fontSize: 30, fontFamily: "Inter_700Bold", color: "#FFF" },
+  headerSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.75)", marginTop: 2 },
+  headerIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
   },
   scroll: { flex: 1 },
   scrollContent: { padding: 16 },
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: 20,
+    borderRadius: 22,
     padding: 20,
     gap: 16,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor: "rgba(21,101,192,0.15)",
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 1,
-    shadowRadius: 16,
-    elevation: 4,
-    marginTop: -20,
+    shadowRadius: 20,
+    elevation: 6,
+    marginTop: -24,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
   },
-  stationRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    gap: 0,
-  },
+  stationRow: { flexDirection: "row", alignItems: "stretch" },
   stationInput: {
     flex: 1,
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 12,
-    backgroundColor: Colors.surfaceAlt,
-    borderRadius: 12,
+    backgroundColor: Colors.background,
+    borderRadius: 14,
     padding: 14,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
   },
   stationInputRight: {
-    borderLeftWidth: 0,
     borderTopLeftRadius: 0,
     borderBottomLeftRadius: 0,
+    borderLeftWidth: 0,
   },
-  stationDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  stationDotFrom: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: Colors.primary,
-    marginTop: 3,
+    marginTop: 4,
+    borderWidth: 2,
+    borderColor: "#90CAF9",
   },
-  stationDotEnd: {
-    backgroundColor: Colors.accent,
+  stationDotTo: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: Colors.accentTeal,
+    marginTop: 4,
+    borderWidth: 2,
+    borderColor: "#80DEEA",
   },
   stationInfo: { flex: 1, gap: 2 },
   stationLabel: {
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
-    color: Colors.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  stationCode: {
-    fontSize: 22,
+    fontSize: 10,
     fontFamily: "Inter_700Bold",
-    color: Colors.text,
-    lineHeight: 26,
-  },
-  stationName: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    color: Colors.textSecondary,
-  },
-  stationPlaceholder: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
     color: Colors.textMuted,
-    marginTop: 4,
+    letterSpacing: 1,
   },
+  stationCode: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.text, lineHeight: 28 },
+  stationName: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  stationPlaceholder: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textMuted, marginTop: 4 },
   swapBtn: {
-    width: 36,
+    width: 42,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 1,
     backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    borderRadius: 0,
-    borderLeftWidth: 0,
-    borderRightWidth: 0,
+    borderTopWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: Colors.border,
+    zIndex: 1,
   },
+  journeyLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 4,
+    marginTop: -4,
+  },
+  journeyDotFrom: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.primary },
+  journeyTrack: { flex: 1, height: 1.5, backgroundColor: Colors.border },
+  journeyDotTo: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.accentTeal },
   divider: { height: 1, backgroundColor: Colors.borderLight },
   fieldGroup: { gap: 10 },
-  fieldLabel: {
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-    color: Colors.textSecondary,
-  },
+  fieldLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  fieldLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.text },
   dateScroll: {},
   dateChip: {
     paddingHorizontal: 16,
@@ -392,18 +428,9 @@ const styles = StyleSheet.create({
     marginRight: 8,
     backgroundColor: Colors.surface,
   },
-  dateChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  dateChipText: {
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-    color: Colors.textSecondary,
-  },
-  dateChipTextActive: {
-    color: "#FFF",
-  },
+  dateChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  dateChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  dateChipTextActive: { color: "#FFF" },
   classScroll: {},
   classChip: {
     paddingHorizontal: 14,
@@ -414,51 +441,43 @@ const styles = StyleSheet.create({
     marginRight: 8,
     backgroundColor: Colors.surface,
   },
-  classChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  classChipText: {
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
-    color: Colors.textSecondary,
-  },
-  classChipTextActive: {
-    color: "#FFF",
-  },
+  classChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  classChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  classChipTextActive: { color: "#FFF" },
   searchBtn: {
     backgroundColor: Colors.primary,
-    borderRadius: 14,
-    paddingVertical: 16,
+    borderRadius: 16,
+    paddingVertical: 17,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
     marginTop: 4,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 5,
   },
-  searchBtnDisabled: {
-    backgroundColor: Colors.border,
-  },
-  searchBtnText: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-    color: "#FFF",
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
+  searchBtnDisabled: { backgroundColor: Colors.border, shadowOpacity: 0, elevation: 0 },
+  searchBtnText: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#FFF" },
+  modalContainer: { flex: 1, backgroundColor: Colors.background },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
     paddingHorizontal: 20,
     paddingBottom: 16,
   },
-  modalTitle: {
-    fontSize: 20,
-    fontFamily: "Inter_700Bold",
-    color: Colors.text,
+  modalTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.text },
+  modalSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  modalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.borderLight,
+    alignItems: "center",
+    justifyContent: "center",
   },
   searchInput: {
     flexDirection: "row",
@@ -466,19 +485,14 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: Colors.surface,
     marginHorizontal: 16,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
+    paddingVertical: 13,
+    borderWidth: 1.5,
     borderColor: Colors.border,
     marginBottom: 8,
   },
-  searchField: {
-    flex: 1,
-    fontSize: 16,
-    fontFamily: "Inter_400Regular",
-    color: Colors.text,
-  },
+  searchField: { flex: 1, fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.text },
   stationListItem: {
     flexDirection: "row",
     alignItems: "center",
@@ -487,29 +501,17 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   stationListCode: {
-    width: 52,
-    height: 40,
-    borderRadius: 10,
+    width: 54,
+    height: 42,
+    borderRadius: 12,
     backgroundColor: Colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
   },
-  stationListCodeText: {
-    fontSize: 12,
-    fontFamily: "Inter_700Bold",
-    color: Colors.primary,
-  },
-  stationListName: {
-    fontSize: 15,
-    fontFamily: "Inter_500Medium",
-    color: Colors.text,
-  },
-  stationListCity: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    color: Colors.textSecondary,
-  },
-  separator: { height: 1, backgroundColor: Colors.borderLight, marginLeft: 86 },
+  stationListCodeText: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary },
+  stationListName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.text },
+  stationListCity: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 1 },
+  separator: { height: 1, backgroundColor: Colors.borderLight, marginLeft: 88 },
 });

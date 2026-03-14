@@ -14,33 +14,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
 
-interface Stop {
-  code: string;
-  name: string;
-  stationCode?: string;
-  stationName?: string;
-  scheduledArrival?: string;
-  actualArrival?: string;
-  scheduled?: string;
-  actual?: string;
-  delay: number;
-  status: string;
-}
+import StationTimeline, { TrainStatus } from "@/components/StationTimeline";
 
-interface TrainStatus {
-  trainNo?: string;
-  trainName?: string;
-  currentStation?: {
-    stationName: string;
-    stationCode: string;
-    scheduledArrival: string;
-    actualArrival: string;
-    delay: number;
-  };
-  stops: Stop[];
-  runningStatus?: string;
-  delay?: number;
-}
+// (Stop and TrainStatus interfaces now provided by the imported component)
 
 export default function RunningStatusScreen() {
   const insets = useSafeAreaInsets();
@@ -61,6 +37,7 @@ export default function RunningStatusScreen() {
     fetchStatus();
     const interval = setInterval(fetchStatus, 30000);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchStatus = async () => {
@@ -81,21 +58,13 @@ export default function RunningStatusScreen() {
     setLoading(false);
   };
 
-  const getStopStatus = (stop: Stop) => {
-    const s = (stop.status || "").toUpperCase();
-    if (s.includes("DEPARTED") || s === "LEFT") return "departed";
-    if (s.includes("AT") || s === "ARRIVED" || s === "ARRIVED_EARLY") return "current";
-    return "upcoming";
-  };
-
-  const allStops = status?.stops || [];
-  const currentIdx = allStops.findIndex((s) => getStopStatus(s) === "current");
-  const overallDelay = status?.delay ?? (allStops.find((s) => getStopStatus(s) === "current")?.delay ?? 0);
+  // compute overall delay using current station info
+  const overallDelay = status?.delay ?? status?.stops?.find((s) => s.status?.toUpperCase().includes("AT"))?.delay ?? 0;
 
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={[Colors.primaryDark, Colors.primary]}
+        colors={["#0D47A1", "#1565C0", "#42A5F5"]}
         style={[styles.header, { paddingTop: insets.top + 16 }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -131,7 +100,7 @@ export default function RunningStatusScreen() {
         </Text>
       </LinearGradient>
 
-      {loading && !status ? (
+{loading && !status ? (
         <View style={styles.loadingState}>
           <ActivityIndicator size="large" color={Colors.primary} />
           <Text style={styles.loadingText}>Fetching live status...</Text>
@@ -145,8 +114,41 @@ export default function RunningStatusScreen() {
             <Text style={styles.retryBtnText}>Retry</Text>
           </Pressable>
         </View>
-      ) : (
+      ) : status && (
         <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+          {/* Route Summary */}
+          <View style={styles.routeSummaryCard}>
+            <View style={styles.summaryHeader}>
+              <Text style={styles.summaryTitle}>Route Information</Text>
+              <Pressable style={styles.refreshBtn} onPress={fetchStatus}>
+                <Ionicons name="refresh" size={18} color={Colors.primary} />
+                <Text style={styles.refreshText}>Update</Text>
+              </Pressable>
+            </View>
+            {status.stops && (
+              <View style={styles.progressSection}>
+                <View style={styles.progressRow}>
+                  <Text style={styles.progressLabel}>Progress</Text>
+                  <Text style={styles.progressValue}>{status.stops.length > 0 ? Math.round((status.stops.findIndex(s => s.stationCode === status.currentStation?.stationCode || 0) / status.stops.length) * 100) : 0}%</Text>
+                </View>
+                <View style={[styles.progressBar, { width: '100%' }]}>
+                  <View style={[styles.progressFill, { width: status.stops.length > 0 ? `${Math.round((status.stops.findIndex(s => s.stationCode === status.currentStation?.stationCode || 0) / status.stops.length) * 100)}%` : '0%' }]} />
+                </View>
+                <View style={styles.nextStopsRow}>
+                  <Text style={styles.nextStopsTitle}>Next Stops</Text>
+                  {status.stops.slice((status.stops.findIndex(s => s.stationCode === status.currentStation?.stationCode || 0) + 1), (status.stops.findIndex(s => s.stationCode === status.currentStation?.stationCode || 0) + 4)).map((stop, i) => (
+                    <View key={i} style={styles.nextStop}>
+                      <Text style={styles.nextStopCode}>{stop.stationCode}</Text>
+                      <Text style={styles.nextStopName}>{stop.stationName}</Text>
+                      <Text style={styles.nextStopTime}>{stop.scheduledArrival}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* Current Location */}
           {status?.currentStation && (
             <View style={styles.currentCard}>
               <View style={styles.currentCardHeader}>
@@ -162,14 +164,14 @@ export default function RunningStatusScreen() {
                 </View>
                 <View style={styles.timingBlock}>
                   <Text style={styles.timingLabel}>Actual</Text>
-                  <Text style={[styles.timingValue, { color: status.currentStation.delay > 0 ? Colors.error : Colors.success }]}>
-                    {status.currentStation.actualArrival}
+                  <Text style={[styles.timingValue, { color: (status.currentStation.delay || 0) > 0 ? Colors.error : Colors.success }]}>
+                    {status.currentStation.actualArrival || status.currentStation.scheduledArrival}
                   </Text>
                 </View>
-                {status.currentStation.delay > 0 && (
+                {(status.currentStation.delay || 0) > 0 && (
                   <View style={[styles.delayBadge, { backgroundColor: "#FEE2E2" }]}>
                     <Text style={[styles.delayBadgeText, { color: Colors.error }]}>
-                      +{status.currentStation.delay}m
+                      +{(status.currentStation.delay || 0)}m
                     </Text>
                   </View>
                 )}
@@ -177,75 +179,8 @@ export default function RunningStatusScreen() {
             </View>
           )}
 
-          <View style={styles.stopsList}>
-            <Text style={styles.stopsTitle}>Station Timeline</Text>
-            {allStops.map((stop, index) => {
-              const stopStatus = getStopStatus(stop);
-              const scheduledTime = stop.scheduledArrival || stop.scheduled || "";
-              const actualTime = stop.actualArrival || stop.actual || "";
-              const delay = stop.delay || 0;
-              const stationName = stop.stationName || stop.name || "";
-              const stationCode = stop.stationCode || stop.code || "";
-
-              return (
-                <View key={`${stationCode}-${index}`} style={styles.stopRow}>
-                  <View style={styles.stopTimeline}>
-                    <View style={[
-                      styles.stopDot,
-                      stopStatus === "departed" ? styles.dotDeparted :
-                      stopStatus === "current" ? styles.dotCurrent :
-                      styles.dotUpcoming,
-                    ]}>
-                      {stopStatus === "current" && (
-                        <Ionicons name="train" size={10} color="#FFF" />
-                      )}
-                    </View>
-                    {index < allStops.length - 1 && (
-                      <View style={[
-                        styles.stopLine,
-                        stopStatus === "departed" ? styles.lineDeparted : styles.lineUpcoming,
-                      ]} />
-                    )}
-                  </View>
-
-                  <View style={[styles.stopContent, stopStatus === "current" && styles.stopContentCurrent]}>
-                    <View style={styles.stopLeft}>
-                      <Text style={[styles.stopName, stopStatus === "current" && styles.stopNameCurrent]}>
-                        {stationName}
-                      </Text>
-                      <Text style={styles.stopCode}>{stationCode}</Text>
-                    </View>
-                    <View style={styles.stopRight}>
-                      <Text style={[styles.stopScheduled, delay > 0 && styles.stopScheduledCrossed]}>
-                        {scheduledTime}
-                      </Text>
-                      {delay > 0 && actualTime ? (
-                        <Text style={[styles.stopActual, { color: Colors.error }]}>{actualTime}</Text>
-                      ) : delay === 0 && stopStatus === "departed" ? (
-                        <Text style={[styles.stopActual, { color: Colors.success }]}>On time</Text>
-                      ) : null}
-                    </View>
-                    <View style={[
-                      styles.stopBadge,
-                      stopStatus === "departed" ? styles.badgeDeparted :
-                      stopStatus === "current" ? styles.badgeCurrent :
-                      styles.badgeUpcoming,
-                    ]}>
-                      <Text style={[
-                        styles.stopBadgeText,
-                        stopStatus === "departed" ? styles.badgeTextDeparted :
-                        stopStatus === "current" ? styles.badgeTextCurrent :
-                        styles.badgeTextUpcoming,
-                      ]}>
-                        {stopStatus === "departed" ? "Left" :
-                         stopStatus === "current" ? "Here" : "Upcoming"}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
+          {/* Full Route Timeline */}
+          <StationTimeline status={status} />
           <View style={{ height: 40 }} />
         </ScrollView>
       )}
@@ -276,6 +211,23 @@ const styles = StyleSheet.create({
   retryBtn: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 24, paddingVertical: 12, marginTop: 4 },
   retryBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#FFF" },
   scroll: { flex: 1 },
+  routeSummaryCard: { margin: 16, backgroundColor: Colors.surface, borderRadius: 18, padding: 20, shadowColor: Colors.cardShadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 1, shadowRadius: 12, elevation: 3 },
+  summaryHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
+  summaryTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.text },
+  refreshBtn: { flexDirection: "row", gap: 4, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: Colors.primary + "10", borderRadius: 20, alignItems: "center" },
+  refreshText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary },
+  progressSection: { gap: 16 },
+  progressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  progressLabel: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  progressValue: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.primary },
+  progressBar: { height: 8, backgroundColor: Colors.borderLight, borderRadius: 4, overflow: "hidden" },
+  progressFill: { height: "100%", backgroundColor: Colors.primary, borderRadius: 4 },
+  nextStopsRow: { gap: 8 },
+  nextStopsTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.text },
+  nextStop: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: Colors.surfaceAlt, borderRadius: 12 },
+  nextStopCode: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary },
+  nextStopName: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.text },
+  nextStopTime: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   currentCard: { margin: 16, backgroundColor: Colors.surface, borderRadius: 18, padding: 20, shadowColor: Colors.cardShadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 1, shadowRadius: 12, elevation: 3, gap: 6 },
   currentCardHeader: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 },
   currentCardTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },

@@ -47,7 +47,7 @@ export default function HomeScreen() {
       showsVerticalScrollIndicator={false}
     >
       <LinearGradient
-        colors={[Colors.primaryDark, Colors.primary]}
+        colors={["#0D47A1", "#1565C0", "#42A5F5"]}
         style={[styles.header, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 16) }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}

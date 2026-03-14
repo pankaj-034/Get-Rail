@@ -93,7 +93,9 @@ export default function BookingScreen() {
         userId: user.id,
         userPhone: user.phone,
       });
-      router.replace({ pathname: "/ticket-detail", params: { ticketId: ticket.id, isNew: "true" } });
+      if (!ticket || (Array.isArray(ticket) && ticket.length === 0)) throw new Error("No ticket returned");
+      const ticketId = Array.isArray(ticket) ? ticket[0].id : ticket.id;
+      router.replace({ pathname: "/ticket-detail", params: { ticketId, isNew: "true" } } as any);
     } catch (e) {
       Alert.alert("Error", "Booking failed. Please try again.");
       setLoading(false);
@@ -112,7 +114,7 @@ export default function BookingScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={[Colors.primaryDark, Colors.primary]}
+        colors={["#0D47A1", "#1565C0", "#42A5F5"]}
         style={[styles.header, { paddingTop: insets.top + 16 }]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}

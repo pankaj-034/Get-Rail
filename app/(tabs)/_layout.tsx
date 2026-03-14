@@ -45,26 +45,31 @@ function ClassicTabLayout() {
         tabBarInactiveTintColor: Colors.tabInactive,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: isIOS ? "transparent" : "#FFFFFF",
-          borderTopWidth: isWeb ? 1 : 0,
-          borderTopColor: Colors.borderLight,
-          elevation: 0,
+          backgroundColor: isIOS ? "transparent" : Colors.surface,
+          borderTopWidth: 1,
+          borderTopColor: Colors.border,
+          elevation: 8,
+          shadowColor: Colors.cardShadow,
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 1,
+          shadowRadius: 8,
           ...(isWeb ? { height: 84 } : {}),
         },
         tabBarBackground: () =>
           isIOS ? (
-            <BlurView intensity={100} tint="light" style={StyleSheet.absoluteFill} />
+            <BlurView intensity={90} tint="light" style={StyleSheet.absoluteFill} />
           ) : isWeb ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: "#FFFFFF" }]} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border }]} />
           ) : null,
         tabBarLabelStyle: {
-          fontFamily: "Inter_500Medium",
+          fontFamily: "Inter_600SemiBold",
           fontSize: 11,
+          marginTop: -2,
         },
       }}
     >
       <Tabs.Screen
-        name="index"
+        name="home"
         options={{
           title: "Home",
           tabBarIcon: ({ color, size }) => (
@@ -72,6 +77,7 @@ function ClassicTabLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="index" options={{ href: null }} />
       <Tabs.Screen
         name="search"
         options={{

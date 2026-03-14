@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "SmartRail",
-    "slug": "smartrail",
+    "name": "GetRail",
+    "slug": "getrail",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "smartrail",
+    "scheme": "getrail",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
@@ -15,10 +15,10 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.smartrail"
+      "bundleIdentifier": "com.getrail"
     },
     "android": {
-      "package": "com.smartrail",
+      "package": "com.getrail",
       "adaptiveIcon": {
         "backgroundColor": "#0A2463",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

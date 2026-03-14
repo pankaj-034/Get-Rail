@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
+  Animated,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,8 +30,18 @@ export default function OTPScreen() {
   const [name, setName] = useState("");
   const [showName, setShowName] = useState(false);
   const inputRef = useRef<TextInput>(null);
+  const shieldAnim = useRef(new Animated.Value(0)).current;
+  const cardSlide = useRef(new Animated.Value(60)).current;
+  const cardOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    // Entrance animation
+    Animated.parallel([
+      Animated.spring(shieldAnim, { toValue: 1, tension: 60, friction: 8, useNativeDriver: true }),
+      Animated.timing(cardSlide, { toValue: 0, duration: 500, delay: 200, useNativeDriver: true }),
+      Animated.timing(cardOpacity, { toValue: 1, duration: 500, delay: 200, useNativeDriver: true }),
+    ]).start();
+
     const interval = setInterval(() => {
       setResendTimer((t) => (t > 0 ? t - 1 : 0));
     }, 1000);
@@ -71,27 +82,41 @@ export default function OTPScreen() {
 
   return (
     <LinearGradient
-      colors={[Colors.primaryDark, Colors.primary, Colors.primaryLight]}
+      colors={["#0D47A1", "#1565C0", "#42A5F5"]}
       style={[styles.gradient, { paddingTop: insets.top + 16 }]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
     >
-      <Pressable style={styles.backBtn} onPress={() => router.back()}>
-        <Ionicons name="arrow-back" size={22} color="#FFF" />
+      <Pressable style={[styles.backBtn, { top: insets.top + 8 }]} onPress={() => router.back()}>
+        <View style={styles.backBtnCircle}>
+          <Ionicons name="arrow-back" size={20} color="#FFF" />
+        </View>
       </Pressable>
 
-      <View style={styles.topSection}>
+      <Animated.View
+        style={[
+          styles.topSection,
+          { transform: [{ scale: shieldAnim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }], opacity: shieldAnim },
+        ]}
+      >
         <View style={styles.iconWrapper}>
           <Ionicons name="shield-checkmark" size={36} color="#FFF" />
         </View>
         <Text style={styles.title}>Verify OTP</Text>
-        <Text style={styles.subtitle}>
-          Sent to +91 {phone}
-        </Text>
-        <Text style={styles.demoHint}>Demo OTP: 123456</Text>
-      </View>
+        <Text style={styles.subtitle}>Sent to +91 {phone}</Text>
+        <View style={styles.demoHintBadge}>
+          <Ionicons name="information-circle" size={14} color="rgba(255,255,255,0.8)" />
+          <Text style={styles.demoHint}>Demo OTP: 123456</Text>
+        </View>
+      </Animated.View>
 
-      <View style={[styles.card, { paddingBottom: Math.max(insets.bottom + 24, 40) }]}>
+      <Animated.View
+        style={[
+          styles.card,
+          { paddingBottom: Math.max(insets.bottom + 24, 40) },
+          { transform: [{ translateY: cardSlide }], opacity: cardOpacity },
+        ]}
+      >
         {!showName ? (
           <>
             <Text style={styles.cardTitle}>Enter OTP</Text>
@@ -105,7 +130,9 @@ export default function OTPScreen() {
                     otp.length > i && styles.otpBoxFilled,
                   ]}
                 >
-                  <Text style={styles.otpChar}>{char === " " ? "" : char}</Text>
+                  <Text style={[styles.otpChar, otp.length > i && styles.otpCharFilled]}>
+                    {char === " " ? "" : char}
+                  </Text>
                 </View>
               ))}
             </Pressable>
@@ -130,11 +157,7 @@ export default function OTPScreen() {
               </View>
             ) : null}
 
-            <Pressable
-              style={styles.resendRow}
-              onPress={handleResend}
-              disabled={resendTimer > 0}
-            >
+            <Pressable style={styles.resendRow} onPress={handleResend} disabled={resendTimer > 0}>
               <Text style={[styles.resendText, resendTimer > 0 && styles.resendDisabled]}>
                 {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : "Resend OTP"}
               </Text>
@@ -143,11 +166,9 @@ export default function OTPScreen() {
         ) : (
           <>
             <Text style={styles.cardTitle}>Your Name</Text>
-            <Text style={styles.cardSubtitle}>
-              This will appear on your tickets
-            </Text>
+            <Text style={styles.cardSubtitle}>This will appear on your tickets</Text>
             <View style={styles.nameInput}>
-              <Ionicons name="person-outline" size={20} color={Colors.textSecondary} />
+              <Ionicons name="person-outline" size={20} color={Colors.primary} />
               <TextInput
                 style={styles.nameField}
                 placeholder="Full name"
@@ -187,7 +208,7 @@ export default function OTPScreen() {
             </>
           )}
         </Pressable>
-      </View>
+      </Animated.View>
     </LinearGradient>
   );
 }
@@ -199,12 +220,18 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     position: "absolute",
-    top: 0,
     left: 20,
-    width: 44,
-    height: 44,
-    justifyContent: "center",
+    zIndex: 10,
+  },
+  backBtnCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
     alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
   },
   topSection: {
     alignItems: "center",
@@ -212,14 +239,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconWrapper: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.15)",
+    width: 80,
+    height: 80,
+    borderRadius: 24,
+    backgroundColor: "rgba(255,255,255,0.18)",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
+    marginBottom: 4,
   },
   title: {
     fontSize: 28,
@@ -229,16 +257,23 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 15,
     fontFamily: "Inter_400Regular",
-    color: "rgba(255,255,255,0.75)",
+    color: "rgba(255,255,255,0.8)",
+  },
+  demoHintBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
   },
   demoHint: {
     fontSize: 13,
     fontFamily: "Inter_500Medium",
-    color: "rgba(255,255,255,0.55)",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 8,
+    color: "rgba(255,255,255,0.8)",
   },
   card: {
     backgroundColor: "#FFF",
@@ -246,6 +281,10 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 32,
     padding: 28,
     gap: 16,
+    shadowColor: "rgba(13,71,161,0.3)",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 1,
+    shadowRadius: 16,
   },
   cardTitle: {
     fontSize: 22,
@@ -265,26 +304,34 @@ const styles = StyleSheet.create({
   },
   otpBox: {
     width: 46,
-    height: 56,
-    borderRadius: 12,
-    borderWidth: 1.5,
+    height: 58,
+    borderRadius: 14,
+    borderWidth: 2,
     borderColor: Colors.border,
-    backgroundColor: Colors.surfaceAlt,
+    backgroundColor: Colors.background,
     alignItems: "center",
     justifyContent: "center",
   },
   otpBoxActive: {
     borderColor: Colors.primary,
-    backgroundColor: Colors.surfaceAlt,
+    backgroundColor: "#EBF5FF",
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 3,
   },
   otpBoxFilled: {
     borderColor: Colors.primary,
-    backgroundColor: "#EDF2FF",
+    backgroundColor: Colors.surfaceAlt,
   },
   otpChar: {
-    fontSize: 22,
+    fontSize: 24,
     fontFamily: "Inter_700Bold",
-    color: Colors.text,
+    color: Colors.textMuted,
+  },
+  otpCharFilled: {
+    color: Colors.primary,
   },
   hiddenInput: {
     position: "absolute",
@@ -307,22 +354,23 @@ const styles = StyleSheet.create({
   },
   resendText: {
     fontSize: 14,
-    fontFamily: "Inter_500Medium",
+    fontFamily: "Inter_600SemiBold",
     color: Colors.primary,
   },
   resendDisabled: {
     color: Colors.textMuted,
+    fontFamily: "Inter_400Regular",
   },
   nameInput: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: Colors.border,
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: Colors.surfaceAlt,
+    backgroundColor: Colors.background,
   },
   nameField: {
     flex: 1,
@@ -338,9 +386,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+    marginTop: 4,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 5,
   },
   verifyBtnDisabled: {
     backgroundColor: Colors.border,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   verifyBtnText: {
     fontSize: 16,

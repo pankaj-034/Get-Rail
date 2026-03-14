@@ -3,7 +3,7 @@ import React, {
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
-import { generatePNR, generateSeatNumber, EXCHANGE_GST_RATE, EXCHANGE_PLATFORM_FEE, Train, TrainClass } from "@/constants/trainData";
+import { EXCHANGE_GST_RATE, EXCHANGE_PLATFORM_FEE, TrainClass, Train } from "@/constants/trainData";
 
 export interface Passenger {
   name: string;
@@ -36,7 +36,19 @@ export interface Ticket {
   totalPrice: number;
   status: "CONFIRMED" | "WAITLISTED" | "CANCELLED";
   bookedAt: string;
+  refundAmount?: number;
   passengers: Passenger[];
+}
+
+export interface Transaction {
+  id: string;
+  pnr: string;
+  bookedAt: string;
+  status: "CONFIRMED" | "WAITLISTED" | "CANCELLED";
+  displayStatus: "waitlist" | "confirmed" | "refund";
+  totalPrice: number;
+  refundAmount?: number;
+  trainName: string;
 }
 
 export interface ExchangeListing {
@@ -72,6 +84,14 @@ export interface ExchangeListing {
   ticketId?: string;
 }
 
+export interface RouteSearch {
+  from: string;
+  fromCode: string;
+  to: string;
+  toCode: string;
+  timestamp: number;
+}
+
 interface DataContextValue {
   tickets: Ticket[];
   exchangeListings: ExchangeListing[];
@@ -83,7 +103,7 @@ interface DataContextValue {
     passengers: Passenger[];
     userId: string;
     userPhone: string;
-  }) => Promise<Ticket>;
+  }) => Promise<Ticket | null>;
   listForExchange: (data: {
     ticketId?: string;
     pnr: string;
@@ -110,16 +130,21 @@ interface DataContextValue {
   cancelExchangeListing: (listingId: string) => Promise<void>;
   approveExchange: (listingId: string) => Promise<void>;
   getMyTickets: (userId: string) => Ticket[];
+  getMyTransactions: (userId: string) => Transaction[];
   cancelTicket: (ticketId: string) => void;
   refreshExchangeListings: () => Promise<void>;
+  recentSearches: RouteSearch[];
+  addRecentSearch: (search: RouteSearch) => void;
 }
 
 const DataContext = createContext<DataContextValue | null>(null);
-const TICKETS_KEY = "smartrail_tickets_v2";
+const TICKETS_KEY = "getrail_tickets_v2";
+const RECENT_SEARCHES_KEY = "getrail_recent_searches";
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [exchangeListings, setExchangeListings] = useState<ExchangeListing[]>([]);
+  const [recentSearches, setRecentSearches] = useState<RouteSearch[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -127,6 +152,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     loadTickets();
     loadExchangeListings();
+    loadRecentSearches();
     connectWebSocket();
     return () => {
       wsRef.current?.close();
@@ -177,6 +203,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch {}
   }
 
+  async function loadRecentSearches() {
+    try {
+      const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
+      if (stored) setRecentSearches(JSON.parse(stored));
+    } catch {}
+  }
+
   async function loadExchangeListings() {
     try {
       const baseUrl = getApiUrl();
@@ -208,7 +241,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     const ticket: Ticket = {
       id: `ticket_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      pnr: generatePNR(),
+      pnr: `IRCTC${Date.now() % 1000000000}`,
       userId,
       userPhone,
       passengerName: passengers[0].name,
@@ -224,7 +257,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       arrival: train.arrival,
       classCode: selectedClass.code,
       className: selectedClass.name,
-      seatNumber: generateSeatNumber(selectedClass.code),
+      seatNumber: `IRCTC-${selectedClass.code}-001`,
       basePrice,
       gst,
       platformFee,
@@ -286,19 +319,55 @@ export function DataProvider({ children }: { children: ReactNode }) {
     await apiRequest("POST", `/api/exchange/listings/${listingId}/approve`, {});
   }
 
+  function getMyTransactions(userId: string): Transaction[] {
+    return tickets
+      .filter((t) => t.userId === userId)
+      .map((t) => ({
+        id: t.id,
+        pnr: t.pnr,
+        bookedAt: t.bookedAt,
+        status: t.status,
+        displayStatus: ((): "waitlist" | "confirmed" | "refund" => {
+          if (t.status === "WAITLISTED") return "waitlist";
+          if (t.status === "CONFIRMED") return "confirmed";
+          return "refund";
+        })(),
+        totalPrice: t.totalPrice,
+        refundAmount: t.status === "CANCELLED" ? Math.round(t.totalPrice * 0.8) : t.refundAmount,
+        trainName: t.trainName,
+      }))
+      .sort((a, b) => new Date(b.bookedAt).getTime() - new Date(a.bookedAt).getTime());
+  }
+
   function getMyTickets(userId: string): Ticket[] {
     return tickets.filter((t) => t.userId === userId);
   }
 
   function cancelTicket(ticketId: string) {
     const updated = tickets.map((t) =>
-      t.id === ticketId ? { ...t, status: "CANCELLED" as const } : t
+      t.id === ticketId 
+        ? { 
+            ...t, 
+            status: "CANCELLED" as const,
+            refundAmount: Math.round(t.totalPrice * 0.8)
+          } 
+        : t
     );
     saveTickets(updated);
   }
 
   async function refreshExchangeListings() {
     await loadExchangeListings();
+  }
+
+  function addRecentSearch(search: RouteSearch) {
+    setRecentSearches(prev => {
+      // Remove same route if exists to move it to top
+      const filtered = prev.filter(s => !(s.fromCode === search.fromCode && s.toCode === search.toCode));
+      const updated = [search, ...filtered].slice(0, 4); // Keep last 4 searches
+      AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated)).catch(console.error);
+      return updated;
+    });
   }
 
   const value = useMemo(
@@ -312,10 +381,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       cancelExchangeListing,
       approveExchange,
       getMyTickets,
+      getMyTransactions,
       cancelTicket,
       refreshExchangeListings,
+      recentSearches,
+      addRecentSearch,
     }),
-    [tickets, exchangeListings, wsConnected]
+    [tickets, exchangeListings, wsConnected, recentSearches]
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

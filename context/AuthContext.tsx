@@ -7,6 +7,8 @@ export interface User {
   name: string;
   email: string;
   joinedAt: string;
+  subscription?: 'free' | 'premium_monthly' | 'premium_annual';
+  expiry?: string;
 }
 
 interface AuthContextValue {
@@ -15,11 +17,13 @@ interface AuthContextValue {
   login: (phone: string, name?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (data: Partial<User>) => Promise<void>;
+  upgradeSubscription: (plan: 'monthly' | 'annual') => Promise<void>;
+  isPremium: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const AUTH_KEY = "smartrail_user";
+const AUTH_KEY = "getrail_user";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -49,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: name || `User ${phone.slice(-4)}`,
       email: "",
       joinedAt: new Date().toISOString(),
+      subscription: 'free' as const,
     };
     await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(newUser));
     setUser(newUser);
@@ -66,8 +71,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(updated);
   }
 
+  async function upgradeSubscription(plan: 'monthly' | 'annual') {
+    if (!user) return;
+    const days = plan === 'monthly' ? 30 : 365;
+    const expiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    await updateProfile({ subscription: `premium_${plan}` as const, expiry });
+    // Haptics sim
+  }
+
+  const isPremium = !!(user?.subscription && user.subscription !== 'free' && user.expiry && new Date(user.expiry) > new Date());
+
+
   const value = useMemo(
-    () => ({ user, isLoading, login, logout, updateProfile }),
+    () => ({ 
+      user, 
+      isLoading, 
+      login, 
+      logout, 
+      updateProfile,
+      upgradeSubscription,
+      isPremium,
+     }),
     [user, isLoading]
   );
 

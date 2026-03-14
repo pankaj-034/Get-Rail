@@ -24,7 +24,7 @@ function RootLayoutNav() {
   useEffect(() => {
     if (!isLoading) {
       if (!user) {
-        router.replace("/(auth)/phone");
+        router.replace("/(auth)/demo-login");
       } else {
         router.replace("/(tabs)");
       }
@@ -39,8 +39,10 @@ function RootLayoutNav() {
       <Stack.Screen name="booking" options={{ headerShown: false }} />
       <Stack.Screen name="ticket-detail" options={{ headerShown: false }} />
       <Stack.Screen name="exchange-detail" options={{ headerShown: false }} />
+      <Stack.Screen name="pnr-status" options={{ headerShown: false }} />
     </Stack>
   );
+
 }
 
 export default function RootLayout() {
